@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chinese Numbers Defense - Emoji UI Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            touch-action: manipulation;
+            overflow: hidden;
+            background-color: #1a202c;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .grid-cell {
+            aspect-ratio: 1;
+            transition: background-color 0.2s;
+        }
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+        .sun-float {
+            animation: float 2s ease-in-out infinite;
+        }
+        #number-cards::-webkit-scrollbar {
+            height: 4px;
+        }
+        #number-cards::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.2);
+            border-radius: 10px;
+        }
+        .hp-bar-fill {
+            transition: width 0.3s ease-in-out;
+        }
+        .xp-bar-fill {
+            transition: width 0.5s ease-out;
+        }
+        .paused-overlay {
+            backdrop-filter: blur(4px);
+        }
+
+        /* Fake Fullscreen Fallback */
+        .fake-fullscreen {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            max-width: none !important;
+            z-index: 9999;
+            border-radius: 0 !important;
+            border: none !important;
+        }
+
+        /* Standard Fullscreen CSS */
+        :fullscreen #game-container {
+            max-width: none;
+            width: 100vw;
+            height: 100vh;
+            border-radius: 0;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center h-screen m-0 p-0 text-white">
+
+    <div id="game-container" class="relative w-full max-w-5xl bg-green-900 border-4 border-green-700 rounded-xl overflow-hidden shadow-2xl flex flex-col transition-all duration-300">
+        
+        <!-- Top Bar: Stats & Progress -->
+        <div class="p-3 flex flex-wrap justify-between items-center bg-black bg-opacity-60 border-b border-green-700 gap-2">
+            <div class="flex items-center space-x-3">
+                <!-- Level Circle -->
+                <div class="w-12 h-12 rounded-full bg-yellow-500 border-4 border-yellow-200 flex items-center justify-center shadow-lg">
+                    <span id="lv-display" class="text-black font-black text-xl">1</span>
+                </div>
+                <!-- HP & XP Bars -->
+                <div class="flex flex-col w-32 sm:w-64 space-y-1">
+                    <div class="w-full bg-gray-700 h-4 rounded-full overflow-hidden border border-gray-600 relative">
+                        <div id="hp-bar" class="hp-bar-fill h-full bg-red-500 w-full"></div>
+                        <span class="absolute inset-0 text-[10px] font-bold flex items-center justify-center shadow-sm uppercase">hp</span>
+                    </div>
+                    <div class="w-full bg-gray-700 h-3 rounded-full overflow-hidden border border-gray-600 relative">
+                        <div id="xp-bar" class="xp-bar-fill h-full bg-blue-400 w-0"></div>
+                        <span class="absolute inset-0 text-[8px] font-bold flex items-center justify-center shadow-sm uppercase">xp</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-2">
+                <div class="bg-yellow-500 px-3 py-1 rounded-full flex items-center shadow-lg">
+                    <span class="text-lg mr-1">☀️</span>
+                    <span id="sun-count" class="font-bold text-base text-black">200</span>
+                </div>
+                <div class="bg-blue-600 px-3 py-1 rounded-full shadow-lg hidden sm:block">
+                    <span class="font-bold text-sm">คะแนน: <span id="score">0</span></span>
+                </div>
+                <!-- Controls -->
+                <div class="flex space-x-1">
+                    <button id="pause-btn" title="หยุดเกม" class="bg-gray-200 hover:bg-white text-black w-9 h-9 rounded-lg flex items-center justify-center font-bold shadow-md transition-transform active:scale-90 text-xl">
+                        ⏸️
+                    </button>
+                    <button id="fullscreen-btn" title="เต็มจอ" class="bg-gray-200 hover:bg-white text-black w-9 h-9 rounded-lg flex items-center justify-center font-bold shadow-md transition-transform active:scale-90 text-xl">
+                        🔲
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Horizontal Selection Row -->
+        <div class="bg-black bg-opacity-20 p-2 border-b border-green-800">
+            <div id="number-cards" class="flex flex-row space-x-2 overflow-x-auto pb-1 items-center justify-center">
+                <!-- Cards will be injected by JS -->
+            </div>
+        </div>
+
+        <!-- Main Game Area -->
+        <div id="battlefield" class="relative m-4 flex-grow h-[420px] bg-green-600 rounded-lg overflow-hidden border-2 border-green-500 shadow-inner">
+            <div id="grid" class="grid grid-cols-9 grid-rows-5 h-full w-full">
+                <!-- Cells generated by JS -->
+            </div>
+            <div id="entities" class="absolute inset-0 pointer-events-none"></div>
+            
+            <!-- Pause Overlay (In-Battle) -->
+            <div id="pause-overlay" class="hidden absolute inset-0 z-40 paused-overlay flex flex-col items-center justify-center bg-black bg-opacity-60">
+                <div class="text-8xl mb-4 animate-pulse">⏸️</div>
+                <h2 class="text-4xl font-black text-white mb-6 tracking-widest uppercase">หยุดเกมชั่วคราว</h2>
+                <button id="resume-btn" class="bg-yellow-500 hover:bg-yellow-400 text-black font-bold py-3 px-12 rounded-full text-xl transition transform hover:scale-105 shadow-xl flex items-center">
+                    <span class="mr-2">▶️</span> เล่นต่อ
+                </button>
+            </div>
+        </div>
+
+        <!-- Start Overlay -->
+        <div id="overlay" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black bg-opacity-80 transition-opacity duration-500 text-center px-4">
+            <h1 class="text-5xl font-black text-yellow-400 mb-4 uppercase">学数字<br><span class="text-2xl text-white">Chinese Numbers Defense</span></h1>
+            <div class="bg-white/10 p-4 rounded-lg mb-8 max-w-sm">
+                <p class="text-yellow-300 font-bold mb-2">🌟 วิธีเล่น 🌟</p>
+                <p class="text-sm text-gray-200">สะสม XP จากการกำจัดซอมบี้เพื่ออัปเลเวล!<br>วางตัวเลขจีนให้ตรงกับเลขอารบิกที่ซอมบี้ถืออยู่</p>
+            </div>
+            <button id="start-btn" class="bg-yellow-500 hover:bg-yellow-400 text-black font-bold py-3 px-10 rounded-full text-2xl transition transform hover:scale-105 shadow-xl">
+                เริ่มเกม
+            </button>
+        </div>
+
+        <!-- Game Over UI -->
+        <div id="game-over" class="hidden absolute inset-0 z-50 flex flex-col items-center justify-center bg-red-900 bg-opacity-95">
+            <h2 class="text-6xl font-black text-white mb-2 text-center shadow-lg uppercase">จบเกม</h2>
+            <p id="final-stats" class="text-xl mb-8 text-yellow-200"></p>
+            <button id="restart-btn" class="bg-white text-red-900 font-bold py-3 px-10 rounded-full text-xl hover:bg-gray-200 shadow-xl transition-all">
+                ลองใหม่อีกครั้ง
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- Audio System ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'sun') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(523, now);
+                osc.frequency.exponentialRampToValueAtTime(1046, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now); osc.stop(now + 0.3);
+            } else if (type === 'place') {
+                osc.type = 'triangle'; osc.frequency.setValueAtTime(150, now);
+                gain.gain.setValueAtTime(0.2, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'kill') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(120, now);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            } else if (type === 'hurt') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(80, now);
+                osc.frequency.linearRampToValueAtTime(40, now + 0.3);
+                gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now); osc.stop(now + 0.3);
+            } else if (type === 'levelup') {
+                [440, 554, 659, 880].forEach((f, i) => {
+                    const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+                    o.connect(g); g.connect(audioCtx.destination);
+                    o.frequency.setValueAtTime(f, now + (i * 0.1));
+                    g.gain.setValueAtTime(0.1, now + (i * 0.1)); g.gain.exponentialRampToValueAtTime(0.01, now + (i * 0.1) + 0.3);
+                    o.start(now + (i * 0.1)); o.stop(now + (i * 0.1) + 0.3);
+                });
+            } else if (type === 'click') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(440, now);
+                osc.frequency.linearRampToValueAtTime(220, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            }
+        }
+
+        // --- Constants & State ---
+        const numbersMap = [
+            { cn: '一', ar: 1, cost: 25, color: 'bg-blue-400' },
+            { cn: '二', ar: 2, cost: 25, color: 'bg-green-400' },
+            { cn: '三', ar: 3, cost: 30, color: 'bg-yellow-400' },
+            { cn: '四', ar: 4, cost: 30, color: 'bg-orange-400' },
+            { cn: '五', ar: 5, cost: 40, color: 'bg-red-400' },
+            { cn: '六', ar: 6, cost: 40, color: 'bg-purple-400' },
+            { cn: '七', ar: 7, cost: 50, color: 'bg-pink-400' },
+            { cn: '八', ar: 8, cost: 50, color: 'bg-indigo-400' },
+            { cn: '九', ar: 9, cost: 60, color: 'bg-teal-400' },
+            { cn: '十', ar: 10, cost: 70, color: 'bg-yellow-600' }
+        ];
+
+        let suns = 200;
+        let score = 0;
+        let hp = 100;
+        let xp = 0;
+        let level = 1;
+        const xpPerLevel = 100;
+
+        let gameActive = false;
+        let isPaused = false;
+        let selectedCard = null;
+        let zombies = [];
+        let plants = {}; 
+        let gameLoop, spawnInterval, sunInterval;
+
+        const gameContainer = document.getElementById('game-container');
+        const battlefield = document.getElementById('battlefield');
+        const grid = document.getElementById('grid');
+        const entities = document.getElementById('entities');
+        const sunDisplay = document.getElementById('sun-count');
+        const scoreDisplay = document.getElementById('score');
+        const lvDisplay = document.getElementById('lv-display');
+        const hpBar = document.getElementById('hp-bar');
+        const xpBar = document.getElementById('xp-bar');
+        const gameOverScreen = document.getElementById('game-over');
+        const pauseOverlay = document.getElementById('pause-overlay');
+
+        function initGrid() {
+            grid.innerHTML = '';
+            for (let r = 0; r < 5; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = `grid-cell border border-green-500 border-opacity-10 flex items-center justify-center hover:bg-green-400 hover:bg-opacity-20 cursor-pointer`;
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    cell.onclick = () => placePlant(r, c);
+                    grid.appendChild(cell);
+                }
+            }
+        }
+
+        function initCards() {
+            const cardContainer = document.getElementById('number-cards');
+            cardContainer.innerHTML = '';
+            numbersMap.forEach((num, index) => {
+                const card = document.createElement('div');
+                card.className = `flex-shrink-0 w-16 h-16 rounded-lg flex flex-col items-center justify-center cursor-pointer border-2 border-white shadow-md select-none transition ${num.color} hover:scale-105 active:scale-95`;
+                card.innerHTML = `
+                    <span class="text-2xl font-bold text-black leading-none">${num.cn}</span>
+                    <span class="text-[10px] font-bold text-black mt-1">☀️${num.cost}</span>
+                `;
+                card.onclick = () => selectNumber(index, card);
+                cardContainer.appendChild(card);
+            });
+        }
+
+        // Improved FullScreen with Fallback
+        async function toggleFullScreen() {
+            playSound('click');
+            const btn = document.getElementById('fullscreen-btn');
+            
+            // If already in Fake Fullscreen, exit it
+            if (gameContainer.classList.contains('fake-fullscreen')) {
+                gameContainer.classList.remove('fake-fullscreen');
+                btn.innerText = '🔲';
+                return;
+            }
+
+            // If already in Real Fullscreen, exit it
+            if (document.fullscreenElement) {
+                if (document.exitFullscreen) document.exitFullscreen();
+                btn.innerText = '🔲';
+                return;
+            }
+
+            // Try Real Fullscreen first
+            try {
+                if (gameContainer.requestFullscreen) {
+                    await gameContainer.requestFullscreen();
+                } else if (gameContainer.webkitRequestFullscreen) {
+                    await gameContainer.webkitRequestFullscreen();
+                }
+                btn.innerText = '📁';
+            } catch (err) {
+                // Fallback to Fake Fullscreen if browser denies request
+                console.warn("Real Fullscreen denied, using fallback:", err);
+                gameContainer.classList.add('fake-fullscreen');
+                btn.innerText = '📁';
+            }
+        }
+
+        // Listen for real fullscreen change to update icon
+        document.addEventListener('fullscreenchange', () => {
+            const btn = document.getElementById('fullscreen-btn');
+            if (!document.fullscreenElement && !gameContainer.classList.contains('fake-fullscreen')) {
+                btn.innerText = '🔲';
+            }
+        });
+
+        function selectNumber(index, cardEl) {
+            if (!gameActive || isPaused) return;
+            document.querySelectorAll('#number-cards div').forEach(c => c.classList.remove('ring-4', 'ring-yellow-300', 'scale-110'));
+            if (suns < numbersMap[index].cost) {
+                cardEl.classList.add('animate-shake', 'bg-red-500');
+                setTimeout(() => cardEl.classList.remove('animate-shake', 'bg-red-500'), 500);
+                return;
+            }
+            selectedCard = index;
+            cardEl.classList.add('ring-4', 'ring-yellow-300', 'scale-110');
+        }
+
+        function placePlant(r, c) {
+            if (!gameActive || isPaused) return;
+            const key = `${r}-${c}`;
+            if (selectedCard === null || plants[key]) return;
+            const num = numbersMap[selectedCard];
+            if (suns < num.cost) return;
+
+            suns -= num.cost;
+            playSound('place');
+            updateUI();
+
+            const plantEl = document.createElement('div');
+            plantEl.className = `w-10 h-10 ${num.color} rounded-full flex items-center justify-center text-black font-bold text-lg shadow-lg transform transition-all scale-0`;
+            plantEl.innerText = num.cn;
+            
+            const cell = document.querySelector(`[data-row="${r}"][data-col="${c}"]`);
+            cell.appendChild(plantEl);
+            setTimeout(() => plantEl.classList.remove('scale-0'), 10);
+
+            plants[key] = { type: num, element: plantEl, row: r, col: c };
+            selectedCard = null;
+            document.querySelectorAll('#number-cards div').forEach(c => c.classList.remove('ring-4', 'ring-yellow-300', 'scale-110'));
+        }
+
+        function spawnZombie() {
+            if (!gameActive || isPaused) return;
+            const row = Math.floor(Math.random() * 5);
+            const maxIdx = Math.min(Math.floor(level) + 2, 10);
+            const numIndex = Math.floor(Math.random() * maxIdx);
+            const num = numbersMap[numIndex];
+
+            const zombieEl = document.createElement('div');
+            zombieEl.className = 'absolute w-12 h-16 bg-gray-700 rounded-t-lg flex flex-col items-center justify-center border-b-4 border-gray-900 z-10 transition-transform shadow-lg';
+            zombieEl.style.top = `${row * (battlefield.clientHeight / 5) + 10}px`;
+            zombieEl.style.left = `100%`;
+            zombieEl.innerHTML = `
+                <div class="bg-white text-black rounded px-2 font-bold mb-1 shadow-sm text-lg">${num.ar}</div>
+                <div class="text-xl">🧟</div>
+            `;
+            entities.appendChild(zombieEl);
+            zombies.push({ type: num, element: zombieEl, row: row, pos: 100 });
+        }
+
+        function spawnSun() {
+            if (!gameActive || isPaused) return;
+            const sun = document.createElement('div');
+            sun.className = 'absolute cursor-pointer sun-float text-3xl z-30 pointer-events-auto filter drop-shadow-md';
+            sun.innerHTML = '☀️';
+            sun.style.left = `${Math.random() * 80 + 10}%`;
+            sun.style.top = `-50px`;
+            battlefield.appendChild(sun);
+            
+            const targetY = Math.random() * (battlefield.clientHeight - 60) + 30;
+            let currentY = -50;
+            const fall = setInterval(() => {
+                if (!gameActive) { clearInterval(fall); sun.remove(); return; }
+                if (isPaused) return;
+                currentY += 1.5;
+                sun.style.top = `${currentY}px`;
+                if (currentY >= targetY) clearInterval(fall);
+            }, 20);
+
+            sun.onclick = (e) => {
+                e.stopPropagation();
+                if (isPaused) return;
+                suns += 25;
+                updateUI();
+                playSound('sun');
+                sun.remove();
+                clearInterval(fall);
+            };
+            setTimeout(() => { if(sun.parentNode) sun.remove(); }, 8000);
+        }
+
+        function togglePause() {
+            if (!gameActive) return;
+            isPaused = !isPaused;
+            playSound('click');
+            if (isPaused) {
+                pauseOverlay.classList.remove('hidden');
+                document.getElementById('pause-btn').innerText = '▶️';
+            } else {
+                pauseOverlay.classList.add('hidden');
+                document.getElementById('pause-btn').innerText = '⏸️';
+            }
+        }
+
+        function gainXP(amount) {
+            xp += amount;
+            if (xp >= xpPerLevel) {
+                level++;
+                xp -= xpPerLevel;
+                playSound('levelup');
+                suns += (level * 20);
+                lvDisplay.parentElement.classList.add('scale-150', 'bg-white');
+                setTimeout(() => lvDisplay.parentElement.classList.remove('scale-150', 'bg-white'), 500);
+            }
+            updateUI();
+        }
+
+        function updateUI() {
+            sunDisplay.innerText = suns;
+            scoreDisplay.innerText = score;
+            lvDisplay.innerText = level;
+            hpBar.style.width = `${hp}%`;
+            xpBar.style.width = `${(xp / xpPerLevel) * 100}%`;
+
+            if (hp < 30) hpBar.classList.replace('bg-red-500', 'bg-red-700');
+            else if (hp < 60) hpBar.classList.replace('bg-red-500', 'bg-orange-500');
+        }
+
+        function gameUpdate() {
+            if (!gameActive || isPaused) return;
+
+            zombies.forEach((z, index) => {
+                const speed = 0.08 + (level * 0.01) + (score * 0.0002);
+                z.pos -= speed;
+                z.element.style.left = `${z.pos}%`;
+
+                const col = Math.floor((z.pos / 100) * 9);
+                const plantKey = `${z.row}-${col}`;
+                
+                if (plants[plantKey]) {
+                    const plant = plants[plantKey];
+                    if (plant.type.ar === z.type.ar) {
+                        playSound('kill');
+                        z.element.style.transform = 'scale(0) rotate(180deg)';
+                        setTimeout(() => z.element.remove(), 300);
+                        zombies.splice(index, 1);
+                        score += 10;
+                        gainXP(20);
+                        
+                        plant.element.classList.add('scale-150', 'brightness-125');
+                        setTimeout(() => plant.element.classList.remove('scale-150', 'brightness-125'), 200);
+                    } else {
+                        plant.element.classList.add('opacity-50', 'animate-pulse');
+                        z.pos += 0.05; 
+                        setTimeout(() => {
+                            if (plants[plantKey]) {
+                                plants[plantKey].element.remove();
+                                delete plants[plantKey];
+                            }
+                        }, 2000);
+                    }
+                }
+
+                if (z.pos <= -5) {
+                    hp -= 20;
+                    playSound('hurt');
+                    z.element.remove();
+                    zombies.splice(index, 1);
+                    updateUI();
+                    
+                    battlefield.classList.add('animate-bounce');
+                    setTimeout(() => battlefield.classList.remove('animate-bounce'), 500);
+
+                    if (hp <= 0) endGame();
+                }
+            });
+        }
+
+        function startGame() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            document.getElementById('overlay').classList.add('opacity-0');
+            setTimeout(() => {
+                document.getElementById('overlay').style.display = 'none';
+                resetGameState();
+                gameActive = true;
+                isPaused = false;
+                gameLoop = setInterval(gameUpdate, 20);
+                spawnInterval = setInterval(spawnZombie, Math.max(2000, 6000 - (level * 500)));
+                sunInterval = setInterval(spawnSun, 4500);
+            }, 500);
+        }
+
+        function resetGameState() {
+            suns = 200; score = 0; hp = 100; xp = 0; level = 1;
+            selectedCard = null;
+            isPaused = false;
+            pauseOverlay.classList.add('hidden');
+            document.getElementById('pause-btn').innerText = '⏸️';
+            zombies.forEach(z => z.element.remove());
+            zombies = [];
+            Object.keys(plants).forEach(key => { if(plants[key].element) plants[key].element.remove(); });
+            plants = {};
+            const existingSuns = battlefield.querySelectorAll('.sun-float');
+            existingSuns.forEach(s => s.remove());
+
+            initGrid();
+            initCards();
+            updateUI();
+            gameOverScreen.classList.add('hidden');
+        }
+
+        function endGame() {
+            gameActive = false;
+            playSound('hurt');
+            clearInterval(gameLoop);
+            clearInterval(spawnInterval);
+            clearInterval(sunInterval);
+            document.getElementById('final-stats').innerText = `เลเวล: ${level} | คะแนน: ${score}`;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        // Event Listeners
+        document.getElementById('start-btn').onclick = startGame;
+        document.getElementById('restart-btn').onclick = startGame;
+        document.getElementById('pause-btn').onclick = togglePause;
+        document.getElementById('resume-btn').onclick = togglePause;
+        document.getElementById('fullscreen-btn').onclick = toggleFullScreen;
+
+    </script>
+</body>
+</html>
